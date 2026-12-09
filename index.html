@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Industrial Barcode Scanner | Belden • Hirschmann • ProSoft</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html5-qrcode library for 1D (Code 128, Code 39, EAN/UPC) & 2D (Data Matrix, QR, PDF417) -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- bwip-js library for generating crisp Data Matrix & Code 128 test barcodes in the Test Tab -->
+  <script src="https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0b101b',
+              950: '#070a12',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #070a12;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Customize html5-qrcode inner elements for clean mobile framing */
+    #reader {
+      width: 100% !important;
+      border: none !important;
+      background: #0b101b;
+      border-radius: 0.75rem;
+      overflow: hidden;
+    }
+    #reader video {
+      width: 100% !important;
+      height: auto !important;
+      object-fit: cover !important;
+      border-radius: 0.75rem;
+    }
+    /* Hide default library status/dashboard clutter so our custom mobile UI shines */
+    #reader__dashboard_section_csr,
+    #reader__dashboard_section_fsr,
+    #reader__header_message {
+      display: none !important;
+    }
+
+    /* Animated scan laser line overlay */
+    @keyframes scanline {
+      0%, 100% { top: 18%; opacity: 0.35; }
+      50% { top: 82%; opacity: 0.95; }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #10b981, #34d399, #10b981, transparent);
+      box-shadow: 0 0 10px #10b981;
+      animation: scanline 2.4s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* Custom range slider for digital zoom */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #070a12;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col max-w-lg mx-auto pb-24 selection:bg-emerald-500/30">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+        <!-- Barcode icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight text-white leading-tight">Industrial ID Scanner</h1>
+        <p class="text-[11px] text-slate-400">1D Code 128/39 • 2D Data Matrix</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <!-- Sound Mute/Unmute Toggle -->
+      <button id="btn-sound" onclick="toggleSound()" title="Toggle Beep Audio" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400 hover:bg-slate-800 active:scale-95 transition">
+        <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+
+      <!-- Test Codes Drawer Button -->
+      <button onclick="openTestModal()" class="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold hover:bg-amber-500/25 active:scale-95 transition flex items-center gap-1.5">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        Test Codes
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner (Replaces alert()) -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 transform -translate-y-2">
+    <div id="toast-inner" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-white text-xs font-medium shadow-xl flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toast-msg">Copied to clipboard</span>
+    </div>
+  </div>
+
+  <!-- HTTPS / Security Warning Banner (Visible only if opened on insecure http:// or file://) -->
+  <div id="https-warning" class="hidden mx-4 mt-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs leading-relaxed">
+    <div class="font-semibold text-amber-300 flex items-center gap-1.5 mb-1">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      HTTPS Required for Live Camera
+    </div>
+    Mobile browsers block camera access on <code class="bg-slate-900 px-1 py-0.5 rounded">http://</code> or local <code class="bg-slate-900 px-1 py-0.5 rounded">file://</code> URLs. Host this file on <strong>GitHub Pages</strong> (which provides free HTTPS automatically), or use the <strong>Scan Photo</strong> button below.
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 px-4 pt-3 space-y-4">
+
+    <!-- Scanner Viewport Card -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-lg space-y-3">
+      
+      <!-- Camera Viewport Wrapper -->
+      <div class="relative w-full min-h-[240px] bg-slate-950 rounded-xl border border-slate-800/90 flex flex-col items-center justify-center overflow-hidden">
+        <div id="reader" class="w-full"></div>
+        
+        <!-- Animated Laser Line (Shown when camera is actively scanning) -->
+        <div id="scan-laser" class="scan-laser hidden"></div>
+
+        <!-- Idle / Ready Placeholder -->
+        <div id="camera-placeholder" class="py-10 px-6 text-center flex flex-col items-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </div>
+          <p class="text-sm font-medium text-slate-200">Camera Ready</p>
+          <p class="text-xs text-slate-400 mt-1 max-w-xs">Tap <strong>Start Camera</strong> to scan DIN-rail switches, MAC labels, or 2D Data Matrix codes.</p>
+        </div>
+
+        <!-- Camera Error State -->
+        <div id="camera-error" class="hidden py-6 px-5 text-center">
+          <p class="text-xs font-semibold text-rose-400 mb-1">Camera Unavailable</p>
+          <p id="camera-error-msg" class="text-xs text-slate-400"></p>
+        </div>
+      </div>
+
+      <!-- Primary Camera & Photo Upload Controls -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-start-scan" onclick="startCamera()" class="col-span-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-semibold text-sm shadow-md shadow-emerald-950/50 flex items-center justify-center gap-2 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          Start Camera
+        </button>
+
+        <button id="btn-stop-scan" onclick="stopCamera()" class="hidden col-span-1 py-3 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="6" y="6" width="12" height="12"></rect>
+          </svg>
+          Stop Camera
+        </button>
+
+        <!-- Native Macro Photo Fallback (Crucial for tiny 5mm Data Matrix codes) -->
+        <label for="file-input" class="col-span-1 py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          Scan Photo
+        </label>
+        <input id="file-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFileUpload(event)" />
+      </div>
+
+      <!-- Camera Lens Selector, Torch (Flashlight) & Digital Zoom Controls -->
+      <div class="pt-1 space-y-2.5 border-t border-slate-800/80">
+        <div class="flex items-center gap-2">
+          <select id="camera-select" onchange="switchCamera()" class="flex-1 bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 focus:outline-none focus:border-emerald-500">
+            <option value="">Default Rear Camera</option>
+          </select>
+
+          <!-- Flashlight / Torch Button -->
+          <button id="btn-torch" onclick="toggleTorch()" disabled title="Toggle Flashlight" class="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-500 disabled:opacity-40 flex items-center gap-1.5 text-xs font-medium transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span id="torch-label">Light</span>
+          </button>
+        </div>
+
+        <!-- Digital Zoom Slider (Enabled when camera stream supports zoom) -->
+        <div id="zoom-container" class="hidden items-center gap-3 bg-slate-950/70 px-3 py-2 rounded-xl border border-slate-800/70">
+          <span class="text-[11px] font-medium text-slate-400 whitespace-nowrap">Zoom <strong id="zoom-val" class="text-emerald-400 font-mono">1.0x</strong></span>
+          <input id="zoom-slider" type="range" min="1" max="4" step="0.1" value="1" oninput="setZoom(this.value)" class="w-full" />
+        </div>
+
+        <!-- Scan Mode Toggles: Continuous vs Single & Duplicate Cooldown -->
+        <div class="flex items-center justify-between text-xs pt-0.5">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-slate-300">
+            <input id="toggle-single-mode" type="checkbox" class="rounded bg-slate-950 border-slate-700 text-emerald-500 focus:ring-0" />
+            <span>Stop after 1 scan</span>
+          </label>
+
+          <label class="inline-flex items-center gap-2 cursor-pointer text-slate-300">
+            <input id="toggle-cooldown" type="checkbox" checked class="rounded bg-slate-950 border-slate-700 text-emerald-500 focus:ring-0" />
+            <span>2.5s duplicate cooldown</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Latest Scan Result Card -->
+    <section id="latest-scan-card" class="hidden bg-emerald-950/25 border border-emerald-500/40 rounded-2xl p-3.5 shadow-lg space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-mono text-[11px] font-semibold" id="latest-format">DATA_MATRIX</span>
+          <span class="text-[11px] text-slate-400" id="latest-time">Just now</span>
+        </div>
+        <button onclick="copyLatest()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          Copy
+        </button>
+      </div>
+
+      <!-- Decoded String -->
+      <div id="latest-text" class="font-mono text-base font-semibold text-white bg-slate-950/90 border border-slate-800 rounded-xl p-3 break-all select-all"></div>
+
+      <!-- Quick Industrial Tag Chips for Latest Scan -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span class="text-[11px] text-slate-400 shrink-0">Quick tag:</span>
+        <button onclick="tagLatest('Serial #')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 shrink-0">Serial #</button>
+        <button onclick="tagLatest('Part / Order #')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 shrink-0">Part #</button>
+        <button onclick="tagLatest('MAC Address')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 shrink-0">MAC</button>
+        <button onclick="tagLatest('Hirschmann')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 shrink-0">Hirschmann</button>
+        <button onclick="tagLatest('ProSoft')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 shrink-0">ProSoft</button>
+      </div>
+    </section>
+
+    <!-- Scanned Inventory Log Section -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            Scanned Inventory Log
+            <span id="scan-count" class="px-2 py-0.5 rounded-full bg-slate-800 text-emerald-400 font-mono text-xs">0</span>
+          </h2>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button onclick="copyAllHistory()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+            Copy All
+          </button>
+          <button onclick="exportCSV()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Clear Bar -->
+      <div class="flex items-center gap-2">
+        <input id="search-input" type="text" oninput="renderHistory()" placeholder="Filter serials, MACs, or notes..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <button id="btn-clear-all" onclick="confirmClearAll()" class="px-3 py-2 rounded-xl bg-slate-950 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 text-xs font-medium transition">
+          Clear
+        </button>
+      </div>
+
+      <!-- Inline Clear Confirmation Banner (No window.confirm used) -->
+      <div id="clear-confirm-box" class="hidden p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 flex items-center justify-between gap-2">
+        <span class="text-xs text-rose-200">Delete all scanned records?</span>
+        <div class="flex items-center gap-1.5">
+          <button onclick="cancelClearAll()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-slate-300">Cancel</button>
+          <button onclick="executeClearAll()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-xs text-white font-semibold">Yes, Delete</button>
+        </div>
+      </div>
+
+      <!-- History List Container -->
+      <div id="history-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Built-in Test Codes Modal (Verify Data Matrix & Code 128 on another screen or device) -->
+  <div id="test-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-4 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white">Industrial Test Barcodes</h3>
+          <p class="text-xs text-slate-400">Open this page on a laptop & scan with your phone</p>
+        </div>
+        <button onclick="closeTestModal()" class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Custom Test String Generator -->
+      <div class="space-y-2">
+        <label class="text-xs font-medium text-slate-300">Test Serial / Part Number String</label>
+        <div class="flex gap-2">
+          <input id="test-string-input" type="text" value="BRS50-942170001-SN884210" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500" />
+          <button onclick="renderTestCodes()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Generate</button>
+        </div>
+      </div>
+
+      <!-- Rendered Test Barcodes -->
+      <div class="grid grid-cols-1 gap-3">
+        <!-- 1D Code 128 -->
+        <div class="bg-white p-3.5 rounded-xl flex flex-col items-center justify-center text-slate-900">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">1D Code 128 (Packaging / Serial Label)</span>
+          <canvas id="canvas-code128" class="max-w-full h-auto"></canvas>
+        </div>
+
+        <!-- 2D Data Matrix -->
+        <div class="bg-white p-3.5 rounded-xl flex flex-col items-center justify-center text-slate-900">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">2D Data Matrix (DIN-Rail Chassis Label)</span>
+          <canvas id="canvas-datamatrix" class="max-w-full h-auto"></canvas>
+        </div>
+      </div>
+
+      <!-- Diagnostics Info -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400 space-y-1">
+        <div class="flex justify-between">
+          <span>Protocol Security:</span>
+          <span id="diag-protocol" class="font-mono text-emerald-400">HTTPS</span>
+        </div>
+        <div class="flex justify-between">
+          <span>Native BarcodeDetector API:</span>
+          <span id="diag-native" class="font-mono text-slate-200">Checking...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & CONFIGURATION
+    // =========================================================================
+    const STORAGE_KEY = 'belden_industrial_scanner_history_v1';
+    let html5QrCode = null;
+    let isScanning = false;
+    let soundEnabled = true;
+    let torchOn = false;
+    let lastScannedValue = '';
+    let lastScannedTime = 0;
+    let scanHistory = [];
+
+    // Supported 1D and 2D industrial barcode formats
+    const SUPPORTED_FORMATS = [
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.DATA_MATRIX,
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.PDF_417,
+      Html5QrcodeSupportedFormats.AZTEC,
+      Html5QrcodeSupportedFormats.ITF,
+      Html5QrcodeSupportedFormats.CODABAR
+    ];
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      checkEnvironmentSecurity();
+      loadHistory();
+      renderHistory();
+      populateCameras();
+    });
+
+    function checkEnvironmentSecurity() {
+      const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      const isHttps = location.protocol === 'https:';
+      const warningEl = document.getElementById('https-warning');
+      const diagProto = document.getElementById('diag-protocol');
+      const diagNative = document.getElementById('diag-native');
+
+      if (!isHttps && !isLocalhost) {
+        warningEl.classList.remove('hidden');
+        diagProto.textContent = location.protocol.replace(':', '').toUpperCase() + ' (Camera Blocked)';
+        diagProto.className = 'font-mono text-amber-400';
+      } else {
+        diagProto.textContent = isHttps ? 'HTTPS (Secure)' : 'Localhost';
+      }
+
+      if ('BarcodeDetector' in window) {
+        diagNative.textContent = 'Supported (Hardware Accelerated)';
+        diagNative.className = 'font-mono text-emerald-400';
+      } else {
+        diagNative.textContent = 'Polyfill / WASM Fallback';
+        diagNative.className = 'font-mono text-slate-300';
+      }
+    }
+
+    // =========================================================================
+    // AUDIO FEEDBACK (WEB AUDIO API) & HAPTICS
+    // =========================================================================
+    function playBeep() {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1480, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (e) {
+        // Ignore audio context restrictions if any
+      }
+    }
+
+    function triggerHaptic() {
+      if (navigator.vibrate) {
+        navigator.vibrate(100);
+      }
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', soundEnabled);
+      showToast(soundEnabled ? 'Scan beep enabled' : 'Scan beep muted');
+    }
+
+    // =========================================================================
+    // CAMERA & SCANNER ENGINE
+    // =========================================================================
+    async function populateCameras() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        const select = document.getElementById('camera-select');
+        if (devices && devices.length > 0) {
+          select.innerHTML = '';
+          let rearCamId = devices[0].id;
+          devices.forEach((device, idx) => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            const label = device.label || `Camera ${idx + 1}`;
+            opt.textContent = label;
+            select.appendChild(opt);
+            // Prefer back/rear/environment camera automatically
+            if (/back|rear|environment/i.test(label)) {
+              rearCamId = device.id;
+            }
+          });
+          select.value = rearCamId;
+        }
+      } catch (err) {
+        // Camera list may remain empty until permission is granted on Start Camera
+      }
+    }
+
+    async function startCamera() {
+      const placeholder = document.getElementById('camera-placeholder');
+      const errorBox = document.getElementById('camera-error');
+      const errorMsg = document.getElementById('camera-error-msg');
+      const select = document.getElementById('camera-select');
+
+      placeholder.classList.add('hidden');
+      errorBox.classList.add('hidden');
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode('reader', {
+            formatsToSupport: SUPPORTED_FORMATS,
+            useBarCodeDetectorIfSupported: true,
+            verbose: false
+          });
+        }
+
+        if (isScanning) {
+          await stopCamera();
+        }
+
+        const selectedCameraId = select.value;
+        const cameraConfig = selectedCameraId
+          ? { deviceId: { exact: selectedCameraId } }
+          : { facingMode: 'environment' };
+
+        const scanConfig = {
+          fps: 15,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            const boxSize = Math.floor(minEdge * 0.78);
+            return { width: boxSize, height: Math.floor(boxSize * 0.75) };
+          },
+          aspectRatio: 1.333334
+        };
+
+        await html5QrCode.start(
+          cameraConfig,
+          scanConfig,
+          onScanSuccess,
+          () => {} // Ignore per-frame non-matches
+        );
+
+        isScanning = true;
+        document.getElementById('btn-start-scan').classList.add('hidden');
+        document.getElementById('btn-stop-scan').classList.remove('hidden');
+        document.getElementById('scan-laser').classList.remove('hidden');
+
+        // Refresh camera list labels now that permissions are granted
+        if (!select.value) {
+          await populateCameras();
+        }
+
+        // Inspect video track capabilities for Torch and Digital Zoom
+        setupCameraCapabilities();
+      } catch (err) {
+        isScanning = false;
+        errorBox.classList.remove('hidden');
+        errorMsg.textContent = err?.message || 'Permission denied or no rear camera detected. Try "Scan Photo" instead.';
+      }
+    }
+
+    async function stopCamera() {
+      if (html5QrCode && isScanning) {
+        try {
+          await html5QrCode.stop();
+        } catch (e) {}
+      }
+      isScanning = false;
+      torchOn = false;
+      document.getElementById('btn-start-scan').classList.remove('hidden');
+      document.getElementById('btn-stop-scan').classList.add('hidden');
+      document.getElementById('scan-laser').classList.add('hidden');
+      document.getElementById('camera-placeholder').classList.remove('hidden');
+      document.getElementById('btn-torch').disabled = true;
+      document.getElementById('btn-torch').classList.remove('text-amber-300', 'border-amber-500/40');
+      document.getElementById('zoom-container').classList.add('hidden');
+    }
+
+    async function switchCamera() {
+      if (isScanning) {
+        await stopCamera();
+        await startCamera();
+      }
+    }
+
+    // =========================================================================
+    // TORCH (FLASHLIGHT) & DIGITAL ZOOM CAPABILITIES
+    // =========================================================================
+    function getActiveVideoTrack() {
+      const video = document.querySelector('#reader video');
+      if (!video || !video.srcObject) return null;
+      const tracks = video.srcObject.getVideoTracks();
+      return tracks.length > 0 ? tracks[0] : null;
+    }
+
+    function setupCameraCapabilities() {
+      const track = getActiveVideoTrack();
+      if (!track || typeof track.getCapabilities !== 'function') return;
+
+      const caps = track.getCapabilities();
+
+      // Torch support check
+      const torchBtn = document.getElementById('btn-torch');
+      if (caps.torch) {
+        torchBtn.disabled = false;
+        torchBtn.classList.remove('text-slate-500');
+        torchBtn.classList.add('text-slate-200');
+      } else {
+        torchBtn.disabled = true;
+      }
+
+      // Zoom support check
+      const zoomContainer = document.getElementById('zoom-container');
+      const zoomSlider = document.getElementById('zoom-slider');
+      if (caps.zoom) {
+        zoomContainer.classList.remove('hidden');
+        zoomContainer.classList.add('flex');
+        zoomSlider.min = caps.zoom.min || 1;
+        zoomSlider.max = Math.min(caps.zoom.max || 4, 5);
+        zoomSlider.step = caps.zoom.step || 0.1;
+        zoomSlider.value = 1;
+        document.getElementById('zoom-val').textContent = '1.0x';
+      } else {
+        zoomContainer.classList.add('hidden');
+      }
+    }
+
+    async function toggleTorch() {
+      const track = getActiveVideoTrack();
+      if (!track) return;
+      try {
+        torchOn = !torchOn;
+        await track.applyConstraints({
+          advanced: [{ torch: torchOn }]
+        });
+        const btn = document.getElementById('btn-torch');
+        if (torchOn) {
+          btn.classList.add('text-amber-300', 'border-amber-500/50', 'bg-amber-500/15');
+        } else {
+          btn.classList.remove('text-amber-300', 'border-amber-500/50', 'bg-amber-500/15');
+        }
+      } catch (e) {
+        showToast('Flashlight not supported on this lens');
+      }
+    }
+
+    async function setZoom(val) {
+      const track = getActiveVideoTrack();
+      document.getElementById('zoom-val').textContent = `${parseFloat(val).toFixed(1)}x`;
+      if (!track) return;
+      try {
+        await track.applyConstraints({
+          advanced: [{ zoom: parseFloat(val) }]
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // NATIVE PHOTO / FILE UPLOAD FALLBACK
+    // =========================================================================
+    async function handleFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      if (isScanning) {
+        await stopCamera();
+      }
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode('reader', {
+            formatsToSupport: SUPPORTED_FORMATS,
+            useBarCodeDetectorIfSupported: true,
+            verbose: false
+          });
+        }
+        const decodedResult = await html5QrCode.scanFileV2(file, true);
+        onScanSuccess(decodedResult.decodedText, decodedResult, true);
+      } catch (err) {
+        showToast('No barcode detected in photo. Try closer focus & good light.');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    // =========================================================================
+    // SCAN HANDLING & SMART HARDWARE PARSING
+    // =========================================================================
+    function onScanSuccess(decodedText, decodedResult, bypassCooldown = false) {
+      const now = Date.now();
+      const cooldownEnabled = document.getElementById('toggle-cooldown').checked;
+      const singleMode = document.getElementById('toggle-single-mode').checked;
+
+      if (!bypassCooldown && cooldownEnabled && decodedText === lastScannedValue && (now - lastScannedTime) < 2500) {
+        return;
+      }
+
+      lastScannedValue = decodedText;
+      lastScannedTime = now;
+
+      playBeep();
+      triggerHaptic();
+
+      const formatName = decodedResult?.result?.format?.formatName || 'BARCODE';
+      const autoNote = detectIndustrialPattern(decodedText);
+
+      const entry = {
+        id: 'scan_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        value: decodedText,
+        format: formatName,
+        timestamp: new Date().toISOString(),
+        note: autoNote
+      };
+
+      scanHistory.unshift(entry);
+      saveHistory();
+      renderLatestScan(entry);
+      renderHistory();
+      showToast(`Scanned ${formatName}`);
+
+      if (singleMode && isScanning) {
+        stopCamera();
+      }
+    }
+
+    // Auto-tag common industrial hardware patterns (MAC addresses, Hirschmann/ProSoft prefixes)
+    function detectIndustrialPattern(text) {
+      const clean = text.trim();
+      if (/^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/.test(clean) || /^[0-9A-Fa-f]{12}$/.test(clean)) {
+        return 'MAC Address';
+      }
+      if (/^(BRS|SPIDER|OCTOPUS|RS20|RS30|RS40|MS20|MS30|GREYHOUND)/i.test(clean)) {
+        return 'Hirschmann Model';
+      }
+      if (/^(MVI|PLX|ILX|ICX|AN-X)/i.test(clean)) {
+        return 'ProSoft Module';
+      }
+      if (/^942\d{6}/.test(clean)) {
+        return 'Belden Part #';
+      }
+      return '';
+    }
+
+    function renderLatestScan(entry) {
+      const card = document.getElementById('latest-scan-card');
+      card.classList.remove('hidden');
+      document.getElementById('latest-format').textContent = entry.format;
+      document.getElementById('latest-time').textContent = formatTime(entry.timestamp);
+      document.getElementById('latest-text').textContent = entry.value;
+    }
+
+    function tagLatest(tagText) {
+      if (scanHistory.length === 0) return;
+      scanHistory[0].note = tagText;
+      saveHistory();
+      renderHistory();
+      showToast(`Tagged as "${tagText}"`);
+    }
+
+    function copyLatest() {
+      if (scanHistory.length === 0) return;
+      copyTextToClipboard(scanHistory[0].value);
+    }
+
+    // =========================================================================
+    // PERSISTENT INVENTORY LOG, SEARCH, INLINE EDIT & CSV EXPORT
+    // =========================================================================
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          scanHistory = JSON.parse(raw);
+        }
+      } catch (e) {
+        scanHistory = [];
+      }
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(scanHistory));
+      } catch (e) {}
+    }
+
+    function renderHistory() {
+      const listEl = document.getElementById('history-list');
+      const countEl = document.getElementById('scan-count');
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+
+      countEl.textContent = scanHistory.length;
+
+      const filtered = scanHistory.filter(item =>
+        item.value.toLowerCase().includes(query) ||
+        item.format.toLowerCase().includes(query) ||
+        (item.note && item.note.toLowerCase().includes(query))
+      );
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-8 text-center text-xs text-slate-500">
+            ${scanHistory.length === 0 ? 'No barcodes scanned yet. Start the camera or upload a label photo.' : 'No matching scans found.'}
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(item => `
+        <div class="bg-slate-950/90 border border-slate-800/90 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-mono text-[10px] font-semibold">${escapeHtml(item.format)}</span>
+              <span class="text-[11px] text-slate-500">${formatTime(item.timestamp)}</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="copyItem('${item.id}')" title="Copy value" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+              </button>
+              <button onclick="deleteItem('${item.id}')" title="Delete item" class="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-100 break-all select-all">${escapeHtml(item.value)}</div>
+
+          <div>
+            <input
+              type="text"
+              value="${escapeHtml(item.note || '')}"
+              onchange="updateNote('${item.id}', this.value)"
+              placeholder="+ Add note (e.g., Rack 2 Switch Serial, MAC)..."
+              class="w-full bg-slate-900/70 border border-slate-800/80 focus:border-emerald-500/60 rounded-lg px-2.5 py-1 text-[11px] text-amber-300 placeholder-slate-600 focus:outline-none"
+            />
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateNote(id, newNote) {
+      const idx = scanHistory.findIndex(i => i.id === id);
+      if (idx !== -1) {
+        scanHistory[idx].note = newNote.trim();
+        saveHistory();
+        showToast('Note saved');
+      }
+    }
+
+    function copyItem(id) {
+      const item = scanHistory.find(i => i.id === id);
+      if (item) copyTextToClipboard(item.value);
+    }
+
+    function deleteItem(id) {
+      scanHistory = scanHistory.filter(i => i.id !== id);
+      saveHistory();
+      renderHistory();
+      showToast('Item removed');
+    }
+
+    function confirmClearAll() {
+      if (scanHistory.length === 0) return;
+      document.getElementById('clear-confirm-box').classList.remove('hidden');
+    }
+
+    function cancelClearAll() {
+      document.getElementById('clear-confirm-box').classList.add('hidden');
+    }
+
+    function executeClearAll() {
+      scanHistory = [];
+      saveHistory();
+      renderHistory();
+      document.getElementById('clear-confirm-box').classList.add('hidden');
+      document.getElementById('latest-scan-card').classList.add('hidden');
+      showToast('All history cleared');
+    }
+
+    function copyAllHistory() {
+      if (scanHistory.length === 0) {
+        showToast('Nothing to copy');
+        return;
+      }
+      const lines = scanHistory.map(item => item.note ? `${item.value}\t${item.note}` : item.value).join('\n');
+      copyTextToClipboard(lines, `Copied ${scanHistory.length} items`);
+    }
+
+    function exportCSV() {
+      if (scanHistory.length === 0) {
+        showToast('No scans to export');
+        return;
+      }
+      const headers = ['Timestamp', 'Value', 'Format', 'Note'];
+      const rows = scanHistory.map(item => [
+        `"${item.timestamp}"`,
+        `"${item.value.replace(/"/g, '""')}"`,
+        `"${item.format}"`,
+        `"${(item.note || '').replace(/"/g, '""')}"`
+      ].join(','));
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      link.setAttribute('href', url);
+      link.setAttribute('download', `industrial-scans-${dateStr}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('CSV exported');
+    }
+
+    // =========================================================================
+    // TEST BARCODES MODAL (CODE 128 + DATA MATRIX)
+    // =========================================================================
+    function openTestModal() {
+      document.getElementById('test-modal').classList.remove('hidden');
+      renderTestCodes();
+    }
+
+    function closeTestModal() {
+      document.getElementById('test-modal').classList.add('hidden');
+    }
+
+    function renderTestCodes() {
+      const text = document.getElementById('test-string-input').value.trim() || 'BRS50-942170001-SN884210';
+      if (typeof bwipjs === 'undefined') return;
+
+      try {
+        bwipjs.toCanvas('canvas-code128', {
+          bcid: 'code128',
+          text: text,
+          scale: 2,
+          height: 12,
+          includetext: true,
+          textxalign: 'center',
+        });
+
+        bwipjs.toCanvas('canvas-datamatrix', {
+          bcid: 'datamatrix',
+          text: text,
+          scale: 4,
+        });
+      } catch (e) {
+        showToast('Error generating test barcode');
+      }
+    }
+
+    // =========================================================================
+    // UTILITIES (CLIPBOARD, TOAST, FORMATTING)
+    // =========================================================================
+    function copyTextToClipboard(text, customMsg = 'Copied to clipboard') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(customMsg);
+      } catch (err) {
+        showToast('Copy failed');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2200);
+    }
+
+    function formatTime(isoStr) {
+      try {
+        const d = new Date(isoStr);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
